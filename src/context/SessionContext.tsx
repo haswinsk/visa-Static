@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import { api, apiError } from '@/lib/api';
+import { isStaticMode, isCustomerAuthEnabled } from '@/lib/featureFlags';
 import type { User } from '@/lib/types';
 
 type Session = { user: User | null; status: 'idle' | 'loading' | 'ready' | 'error'; error: string };
@@ -8,10 +9,17 @@ type Context = Session & { refresh: () => Promise<void>; signIn: (user: User) =>
 const SessionContext = createContext<Context | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session>({ user: null, status: 'idle', error: '' });
+  const staticMode = isStaticMode();
+  const authEnabled = !staticMode && isCustomerAuthEnabled();
+  const [session, setSession] = useState<Session>({ user: null, status: authEnabled ? 'idle' : 'ready', error: '' });
   const request = useRef<Promise<void> | null>(null);
   const epoch = useRef(0);
   const refresh = useCallback(() => {
+    if (!authEnabled) {
+      // In static mode or when auth is disabled, no session check needed
+      setSession({ user: null, status: 'ready', error: '' });
+      return Promise.resolve();
+    }
     if (request.current) return request.current;
     const version = ++epoch.current;
     setSession(previous => ({ ...previous, status: 'loading', error: '' }));
@@ -24,13 +32,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else setSession({ user: null, status: 'error', error: apiError(error, 'We could not connect to the secure portal. Please try again later.') });
     }).finally(() => { request.current = null; });
     return request.current;
-  }, []);
+  }, [authEnabled]);
   const signIn = useCallback((user: User) => { epoch.current++; setSession({ user, status: 'ready', error: '' }); }, []);
   const signOut = useCallback(async () => {
+    if (!authEnabled) {
+      epoch.current++;
+      setSession({ user: null, status: 'ready', error: '' });
+      return;
+    }
     await api.post('/auth/logout');
     epoch.current++;
     setSession({ user: null, status: 'ready', error: '' });
-  }, []);
+  }, [authEnabled]);
   return <SessionContext.Provider value={{ ...session, refresh, signIn, signOut }}>{children}</SessionContext.Provider>;
 }
 

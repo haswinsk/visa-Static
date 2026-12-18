@@ -15,7 +15,7 @@ export function isAllowedOrigin(config, origin) {
 
 export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
-  const frontendUrl = new URL(env.FRONTEND_URL || 'http://localhost:5173').origin;
+  const frontendUrl = new URL(env.FRONTEND_URL || 'http://localhost:5174').origin;
   const origins = new Set([frontendUrl, productionFrontendOrigin, ...(env.CORS_ORIGINS || '').split(',').map(item => item.trim()).filter(Boolean).map(item => new URL(item).origin)]);
   const secret = z.string().min(32).safeParse(env.JWT_SECRET);
   if (!secret.success) throw new Error('JWT_SECRET must be set and contain at least 32 characters.');

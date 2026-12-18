@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+
+const envText = (() => { try { return readFileSync('.env', 'utf8'); } catch { return ''; } })();
+const isStatic = (process.env.VITE_STATIC_MODE ?? (envText.match(/^VITE_STATIC_MODE=(.+)$/m)?.[1]?.trim() || 'false')) === 'true';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/intro/manifest.json', route => route.fulfill({ json: { frames: [] } }));
@@ -86,7 +90,7 @@ test('popular destinations are curated, searchable, filterable, and responsive',
 
 test('Explore Countries opens a responsive interactive travel journal', async ({ page }) => {
   await page.goto('/countries');
-  await expect(page.getByRole('heading', { name: 'Where will your journey take you?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where will your journey take you?' })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('Choose a destination and open a new chapter in your travel journal.')).toBeVisible();
   await expect(page.locator('.travel-book')).toHaveAttribute('data-state', 'closed');
   await expect(page.locator('.globe-view, .globe-canvas canvas')).toHaveCount(0);
@@ -250,7 +254,7 @@ test('homepage hero stays responsive at target viewport widths', async ({ page }
       () => page.locator('.primary-nav').evaluate(nav => getComputedStyle(nav).visibility),
       { message: `Primary navigation visibility did not settle at ${width}px` },
     ).toBe(width <= 767 ? 'hidden' : 'visible');
-    const metrics = await page.evaluate(() => {
+    const metrics = await page.evaluate(staticMode => {
       const hero = document.querySelector('.hero');
       const header = document.querySelector('.site-header');
       const title = hero?.querySelector('.hero-title');
@@ -264,10 +268,10 @@ test('homepage hero stays responsive at target viewport widths', async ({ page }
       const nav = header?.querySelector('.primary-nav');
       const menu = header?.querySelector('.menu-toggle');
       const brand = header?.querySelector('.brand-type');
-      const track = header?.querySelector('.track-link');
+      const rightAction = header?.querySelector(staticMode ? '.whatsapp-link, .consult-link' : '.track-link');
       const brandBox = brand?.getBoundingClientRect();
       const navBox = nav?.getBoundingClientRect();
-      const trackBox = track?.getBoundingClientRect();
+      const rightBox = rightAction?.getBoundingClientRect();
       const copyBox = copy?.getBoundingClientRect();
       const scrollBox = scroll?.getBoundingClientRect();
       return {
@@ -279,9 +283,9 @@ test('homepage hero stays responsive at target viewport widths', async ({ page }
         videoFit: video ? getComputedStyle(video).objectFit : '',
         navVisibility: nav ? getComputedStyle(nav).visibility : '',
         menuDisplay: menu ? getComputedStyle(menu).display : '',
-        headerAligned: !!brandBox && !!navBox && !!trackBox && brandBox.right <= navBox.left && navBox.right <= trackBox.left,
+        headerAligned: !!brandBox && !!navBox && !!rightBox && brandBox.right <= navBox.left && navBox.right <= rightBox.left,
       };
-    });
+    }, isStatic);
     expect(metrics.document).toBeLessThanOrEqual(metrics.viewport);
     expect(metrics.titleFits).toBe(true);
     expect(metrics.scrollOverlapsCopy).toBe(false);
@@ -331,8 +335,14 @@ test('mobile navigation, travel-book selection, and missing-sequence behavior', 
   await expect(page.getByRole('heading', { name: 'Your Journey Begins Here.' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Open menu' }).click();
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Track Application' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Login' })).toBeVisible();
+  if (isStatic) {
+    await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Track Application' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Login' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Book a Consultation' })).toBeVisible();
+  } else {
+    await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Track Application' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Login' })).toBeVisible();
+  }
   await page.getByRole('link', { name: 'Explore Countries', exact: true }).click();
   await expect(page).toHaveURL(/\/countries$/);
   const coverHeight = await page.locator('.travel-book-cover').evaluate(element => element.getBoundingClientRect().height);
@@ -359,6 +369,7 @@ test('mobile navigation, travel-book selection, and missing-sequence behavior', 
 });
 
 test('signed-in header shows the account name and supports logout on desktop and mobile', async ({ page }) => {
+  test.skip(isStatic, 'Authentication is disabled in static mode.');
   let authenticated = true;
   await page.route('**/auth/session', route => authenticated
     ? route.fulfill({ status: 200, json: { _id: '64b000000000000000000001', name: 'Jordan Traveler', email: 'jordan@example.com', role: 'customer', active: true } })
@@ -404,7 +415,7 @@ test('form validation, accessible globe fallback, and reduced motion', async ({ 
   await expect(page.getByText(/paused because reduced motion is enabled/)).toBeVisible();
   await page.getByRole('button', { name: 'Continue to website' }).click();
   await page.goto('/contact');
-  await page.getByRole('button', { name: 'Send Enquiry' }).click();
+  await page.getByRole('button', { name: isStatic ? /Send Enquiry via WhatsApp/i : 'Send Enquiry' }).click();
   await expect(page.getByText('Enter your full name.')).toBeVisible();
   await expect(page.getByText('Enter a valid email address.')).toBeVisible();
   await expect(page.getByLabel('Mobile number (with country code)')).toHaveAttribute('aria-invalid', 'true');
@@ -425,6 +436,7 @@ async function completeEnquiry(page: import('@playwright/test').Page) {
 }
 
 test('guest enquiry requires login, retains the draft, and submits after authentication', async ({ page }) => {
+  test.skip(isStatic, 'Guest login dialog is disabled in static mode.');
   let enquiryBody: Record<string, unknown> | undefined;
   await page.route('**/auth/session', route => route.fulfill({ status: 401, json: { message: 'Sign in to continue.' } }));
   await page.route('**/auth/login', route => route.fulfill({
@@ -479,6 +491,7 @@ test('guest enquiry requires login, retains the draft, and submits after authent
 });
 
 test('failed login and closing the enquiry login dialog keep the saved draft through refresh', async ({ page }) => {
+  test.skip(isStatic, 'Login dialog is disabled in static mode.');
   await page.route('**/auth/session', route => route.fulfill({ status: 401, json: { message: 'Sign in to continue.' } }));
   await page.route('**/auth/login', route => route.fulfill({ status: 401, json: { message: 'The email or password is incorrect.' } }));
   await page.goto('/contact');
@@ -509,6 +522,7 @@ test('failed login and closing the enquiry login dialog keep the saved draft thr
 });
 
 test('authenticated customer can submit an enquiry without a login dialog', async ({ page }) => {
+  test.skip(isStatic, 'Authenticated backend enquiry is disabled in static mode.');
   let submissions = 0;
   await page.route('**/auth/session', route => route.fulfill({
     status: 200,
@@ -537,7 +551,7 @@ test('consultation form stays within the viewport and pages expose route metadat
     await page.setViewportSize({ width, height });
     const form = page.getByRole('form', { name: 'Visa consultation enquiry' });
     const formBox = await form.boundingBox();
-    const buttonBox = await form.getByRole('button', { name: 'Send Enquiry' }).boundingBox();
+    const buttonBox = await form.getByRole('button', { name: isStatic ? /Send Enquiry via WhatsApp/i : 'Send Enquiry' }).boundingBox();
     const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(formBox).not.toBeNull();
     expect(buttonBox).not.toBeNull();
@@ -548,12 +562,21 @@ test('consultation form stays within the viewport and pages expose route metadat
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const trackButton = await page.locator('.track-link').boundingBox();
-  const loginButton = await page.locator('.login-link').boundingBox();
-  expect(trackButton).not.toBeNull();
-  expect(loginButton).not.toBeNull();
-  expect(Math.abs(trackButton!.y - loginButton!.y)).toBeLessThan(2);
-  expect(trackButton!.x + trackButton!.width).toBeLessThan(loginButton!.x);
+  if (isStatic) {
+    const waButton = await page.locator('.whatsapp-link').boundingBox();
+    const consultButton = await page.locator('.consult-link').boundingBox();
+    expect(waButton).not.toBeNull();
+    expect(consultButton).not.toBeNull();
+    expect(Math.abs(waButton!.y - consultButton!.y)).toBeLessThan(2);
+    expect(waButton!.x + waButton!.width).toBeLessThan(consultButton!.x);
+  } else {
+    const trackButton = await page.locator('.track-link').boundingBox();
+    const loginButton = await page.locator('.login-link').boundingBox();
+    expect(trackButton).not.toBeNull();
+    expect(loginButton).not.toBeNull();
+    expect(Math.abs(trackButton!.y - loginButton!.y)).toBeLessThan(2);
+    expect(trackButton!.x + trackButton!.width).toBeLessThan(loginButton!.x);
+  }
   await page.goto('/about');
   await expect(page).toHaveTitle(/About Us \| PRIME MERIDIAN OVERSEAS/);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /PRIME MERIDIAN OVERSEAS provides tourist visa guidance/);

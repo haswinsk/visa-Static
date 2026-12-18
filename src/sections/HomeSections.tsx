@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { Action } from '@/components/UI';
 import { useCatalog } from '@/context/CatalogContext';
 import { BRAND, type Country } from '@/lib/types';
-import { whatsappLink } from '@/lib/api';
+import { BUSINESS_CONTACT, buildWhatsAppUrl } from '@/lib/businessContact';
+import { isApplicationTrackingEnabled, isCustomerDashboardEnabled, isStaticMode } from '@/lib/featureFlags';
 
 export function Hero() {
   const { catalog: { site } } = useCatalog();
@@ -105,7 +106,7 @@ export function VisaServices() {
 const values = [
   { icon: Compass, title: 'Advice for your plans', text: 'We start with your destination, travel purpose and circumstances before discussing tourist visa guidance.' },
   { icon: ShieldCheck, title: 'Official sources first', text: 'We point you to the relevant authority for current tourist visa requirements, fees and application instructions.' },
-  { icon: Handshake, title: 'Support at each step', text: 'Know what to prepare, what comes next and where to check on your application.' },
+  { icon: Handshake, title: 'Support at each step', text: 'Know what to prepare, what comes next and how to approach your tourist visa plans with clarity.' },
 ];
 
 export function WhyUs() {
@@ -119,9 +120,11 @@ export function WhyUs() {
 const process = [ ['Consult', 'Tell us where you want to travel and when. We will discuss the tourist visa guidance relevant to your plans.'], ['Prepare', 'Use the official tourist visa checklist to organize the information needed for your application.'], ['Stay informed', 'Follow your consultancy application-preparation updates in the customer portal.'] ];
 
 export function Process() {
+  const dashboardEnabled = isCustomerDashboardEnabled();
+  const visibleProcess = dashboardEnabled ? process : process.slice(0, 2);
   return <section className="section section-tight process-section" aria-labelledby="process-title"><div className="shell">
     <div className="section-title"><p className="kicker">Our process</p><h2 className="heading" id="process-title">One step <em>at a time.</em></h2></div>
-    <ol className="process-grid">{process.map(([title, text], index) => <li key={title}><span>0{index + 1}</span><h3>{title}</h3><p>{text}</p></li>)}</ol>
+    <ol className={`process-grid${visibleProcess.length === 2 ? ' is-two' : ''}`}>{visibleProcess.map(([title, text], index) => <li key={title}><span>0{index + 1}</span><h3>{title}</h3><p>{text}</p></li>)}</ol>
   </div></section>;
 }
 
@@ -136,18 +139,33 @@ export function Testimonials() {
 
 export function FAQ() {
   const { catalog: { site } } = useCatalog();
-  if (!site.faqs.length) return null;
+  const trackingOrPortalEnabled = isApplicationTrackingEnabled() || isCustomerDashboardEnabled();
+  const visibleFaqs = trackingOrPortalEnabled
+    ? site.faqs
+    : site.faqs.filter(item => !/track my application|customer portal/i.test(`${item.question} ${item.answer}`));
+  if (!visibleFaqs.length) return null;
   return <section className="section section-tight faq-section" aria-labelledby="faq-title"><div className="shell split-editorial">
     <div className="section-title"><p className="kicker">Good to know</p><h2 className="heading" id="faq-title">Before <em>you go.</em></h2><p className="section-lead">Answers to common questions about tourist visas and our guidance.</p></div>
-    <div className="faq-list">{site.faqs.map(({ question, answer }, index) => <details key={`${question}-${index}`} name="visa-faq"><summary>{question}<Plus size={19} aria-hidden="true"/></summary><p>{answer}</p></details>)}</div>
+    <div className="faq-list">{visibleFaqs.map(({ question, answer }, index) => <details key={`${question}-${index}`} name="visa-faq"><summary>{question}<Plus size={19} aria-hidden="true"/></summary><p>{answer}</p></details>)}</div>
   </div></section>;
 }
 
 export function ContactBand() {
   const { catalog } = useCatalog();
-  const wa = whatsappLink(catalog.channels?.whatsapp, `Hello ${BRAND}, I would like to discuss a tourist visa consultation.`);
+  const staticMode = isStaticMode();
+  const wa = buildWhatsAppUrl(`Hello ${BRAND}, I would like to discuss a tourist visa consultation.`);
+  const contactEmail = staticMode ? BUSINESS_CONTACT.email : catalog.channels?.email;
+  const contactPhone = staticMode ? BUSINESS_CONTACT.phone : catalog.channels?.phone;
   return <section className="section contact-band" aria-labelledby="contact-title"><div className="shell centered section-title">
-    <p className="kicker center">Start your journey</p><h2 className="heading" id="contact-title">{catalog.site.contactHeading}</h2><p className="section-lead">{catalog.site.contactDescription}</p>
-    <div className="cluster"><Action to="/contact">Get Tourist Visa Assistance</Action>{wa && <a className="button button-outline" href={wa} target="_blank" rel="noreferrer"><MessageCircle/> WhatsApp consultation</a>}</div>
+    <p className="kicker center">Start your journey</p><h2 className="heading" id="contact-title">Let's Plan Your <em>Journey.</em></h2><p className="section-lead">{catalog.site.contactDescription}</p>
+    <div className="cluster">
+      <Action to="/contact">Book a Consultation</Action>
+      <Action to="/countries" variant="outline">View All Destinations</Action>
+      {wa && <a className="button button-outline" href={wa} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true"/> WhatsApp Us</a>}
+    </div>
+    {(contactEmail || contactPhone) && <div className="contact-band-meta small muted">
+      {contactEmail && <span>Email: <a className="gold" href={`mailto:${contactEmail}`}>{contactEmail}</a></span>}
+      {contactPhone && <span>Phone: <a className="gold" href={`tel:${contactPhone.replace(/[^\d+]/g, '')}`}>{contactPhone}</a></span>}
+    </div>}
   </div></section>;
 }

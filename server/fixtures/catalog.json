@@ -498,9 +498,9 @@
     "aboutVision": "Make tourist visa guidance clear, considered and accessible for travellers planning their next journey.",
     "aboutApproach": "We begin with your destination, nationality, travel purpose and plans. We explain relevant official guidance and can help you prepare your application. Final requirements and decisions belong to the relevant authorities.",
     "aboutWhyChoose": "A customer-first consultation focused on your trip, transparent next steps and guidance grounded in official sources. We do not promise visa approval.",
-    "contactEmail": "",
-    "contactPhone": "",
-    "whatsappNumber": "",
+    "contactEmail": "primemeridianoverseas@gmail.com",
+    "contactPhone": "+91 9280002977",
+    "whatsappNumber": "919280002977",
     "officeAddress": "",
     "businessHours": "",
     "socialLinks": [],
@@ -527,5 +527,13 @@
         "answer": "Yes. Tourist visa requirements, fees and processing information may change. Always consult the relevant official authority for current information."
       }
     ]
+  },
+  "channels": {
+    "whatsapp": "919280002977",
+    "email": "primemeridianoverseas@gmail.com",
+    "phone": "+91 9280002977",
+    "address": "",
+    "businessHours": "",
+    "socialLinks": []
   }
 }

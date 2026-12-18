@@ -7,6 +7,7 @@ import { formattedDate } from '@/lib/api';
 import { usePage } from '@/lib/page';
 import { BRAND } from '@/lib/types';
 import { ContactBand, Flag, Process, WhyUs } from '@/sections/HomeSections';
+import { isCustomerAuthEnabled } from '@/lib/featureFlags';
 import './public.css';
 
 function desktopDestinationPhoto(source: string) {
@@ -90,14 +91,15 @@ export function AboutPage() {
 }
 
 export function PrivacyPage() {
+  const authEnabled = isCustomerAuthEnabled();
   usePage('Privacy and Data');
   return <><PageHeading label="Your information" title={<>Privacy <em>and data.</em></>} description="How PRIME MERIDIAN OVERSEAS handles the information you share when asking for visa guidance."/>
     <div className="shell section section-tight policy-copy">
-      <h2>Enquiries and accounts</h2><p>We use your contact details, destination and travel plans to respond to your enquiry and provide the services you request. Your password is stored only as a one-way hash. Do not enter passport numbers, payment card details or identity documents in an enquiry.</p>
-      <h2>Application documents</h2><p>Only upload a file if it has been specifically requested for your application. Access is limited to your account and authorized staff. Private attachments are not published; download links expire.</p>
-      <h2>Service providers and contact</h2><p>Hosting, database, storage and email providers process information needed to operate the service. If you choose to contact us on WhatsApp, that conversation is subject to WhatsApp's terms and privacy policy.</p>
-      <h2>Access, correction and deletion</h2><p>You can update your profile from your account and request access or correction through our contact form. You can request account deletion from the portal when no applications are open. Some records may need to be retained where applicable law requires it.</p>
-      <h2>Session storage</h2><p>We use an essential sign-in cookie and a browser-session preference to prevent the cinematic introduction from playing more than once per session.</p>
+      <h2>{authEnabled ? 'Enquiries and accounts' : 'Enquiries'}</h2><p>We use your contact details, destination and travel plans to respond to your enquiry and provide the services you request.{authEnabled ? ' Your password is stored only as a one-way hash.' : ''} Do not enter passport numbers, payment card details or identity documents in an enquiry.</p>
+      {authEnabled && <><h2>Application documents</h2><p>Only upload a file if it has been specifically requested for your application. Access is limited to your account and authorized staff. Private attachments are not published; download links expire.</p></>}
+      <h2>Service providers and contact</h2><p>{authEnabled ? 'Hosting, database, storage and email providers process information needed to operate the service.' : 'Static website hosting delivers these informational pages without storing your enquiry in a database.'} If you choose to contact us on WhatsApp, that conversation is subject to WhatsApp's terms and privacy policy.</p>
+      {authEnabled && <><h2>Access, correction and deletion</h2><p>You can update your profile from your account and request access or correction through our contact form. You can request account deletion from the portal when no applications are open. Some records may need to be retained where applicable law requires it.</p></>}
+      <h2>Session storage</h2><p>{authEnabled ? 'We use an essential sign-in cookie and a browser-session preference to prevent the cinematic introduction from playing more than once per session.' : 'We use a browser-session preference to prevent the cinematic introduction from playing more than once per session.'}</p>
       <Action to="/contact" variant="outline">Ask a privacy question</Action>
     </div></>;
 }

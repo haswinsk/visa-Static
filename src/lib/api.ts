@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { buildWhatsAppUrl } from './businessContact';
+import { isStaticMode } from './featureFlags';
 
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '');
 const apiBaseUrl = configuredApiUrl
@@ -6,6 +8,13 @@ const apiBaseUrl = configuredApiUrl
   : '/api';
 
 export const api = axios.create({ baseURL: apiBaseUrl, withCredentials: true, timeout: 18000 });
+
+api.interceptors.request.use(config => {
+  if (isStaticMode()) {
+    return Promise.reject(new axios.AxiosError('Backend API calls are disabled in static mode.', 'ERR_STATIC_MODE', config));
+  }
+  return config;
+});
 
 export function apiError(error: unknown, fallback = 'This service is temporarily unavailable. Please try again later.') {
   if (axios.isAxiosError(error)) {
@@ -23,7 +32,6 @@ export function formattedDate(value?: string) {
   return parsed.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function whatsappLink(number: string | undefined, text: string) {
-  const digits = number?.replace(/\D/g, '') ?? '';
-  return /^\d{8,15}$/.test(digits) ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : undefined;
+export function whatsappLink(text: string) {
+  return buildWhatsAppUrl(text);
 }

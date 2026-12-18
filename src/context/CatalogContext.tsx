@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import preview from '../../server/fixtures/catalog.json';
 import { api } from '@/lib/api';
+import { isStaticMode } from '@/lib/featureFlags';
 import type { Catalog } from '@/lib/types';
 
-type CatalogState = { catalog: Catalog; source: 'loading' | 'live' | 'preview'; error: string | null; refresh: () => Promise<void> };
+type CatalogState = { catalog: Catalog; source: 'loading' | 'live' | 'preview' | 'static'; error: string | null; refresh: () => Promise<void> };
 const CatalogContext = createContext<CatalogState | null>(null);
 
 function touristCatalog(catalog: Catalog): Catalog {
@@ -17,12 +18,19 @@ function touristCatalog(catalog: Catalog): Catalog {
 }
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
+  const staticMode = isStaticMode();
   const [catalog, setCatalog] = useState<Catalog>(() => touristCatalog(preview));
-  const [source, setSource] = useState<CatalogState['source']>('loading');
+  const [source, setSource] = useState<CatalogState['source']>(staticMode ? 'static' : 'loading');
   const [error, setError] = useState<string | null>(null);
   const hasLiveCatalog = useRef(false);
   const request = useRef<Promise<void> | null>(null);
   const refresh = useCallback(() => {
+    if (staticMode) {
+      // In static mode, always use bundled static catalog JSON without API calls
+      setSource('static');
+      setError(null);
+      return Promise.resolve();
+    }
     if (request.current) return request.current;
     request.current = (async () => {
       try {
@@ -36,14 +44,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         setSource(hasLiveCatalog.current ? 'live' : 'preview');
         setError(hasLiveCatalog.current
           ? 'The live catalogue could not be refreshed. Your last loaded content remains visible.'
-          : 'The API is unavailable. Showing read-only preview content; enquiries, accounts, tracking and staff tools need an available API.');
+          : staticMode ? null : 'The API is unavailable. Showing read-only preview content; enquiries, accounts, tracking and staff tools need an available API.');
       } finally {
         request.current = null;
       }
     })();
     return request.current;
-  }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  }, [staticMode]);
+  useEffect(() => { if (!staticMode) void refresh(); }, [refresh, staticMode]);
   return <CatalogContext.Provider value={{ catalog, source, error, refresh }}>{children}</CatalogContext.Provider>;
 }
 

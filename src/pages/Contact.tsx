@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, MessageCircle } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { z } from 'zod';
-import { Disclaimer, Feedback, PageHeading } from '@/components/UI';
+import { Action, Disclaimer, Feedback, PageHeading } from '@/components/UI';
 import { useCatalog } from '@/context/CatalogContext';
 import { useSession } from '@/context/SessionContext';
-import { api, apiError, whatsappLink } from '@/lib/api';
+import { api, apiError } from '@/lib/api';
+import { BUSINESS_CONTACT, buildWhatsAppUrl, getWhatsAppConfig } from '@/lib/businessContact';
 import { enquirySchema, today, travelPurposes } from '@/lib/forms';
 import { usePage } from '@/lib/page';
 import { BRAND } from '@/lib/types';
-import EnquiryLoginDialog from './EnquiryLoginDialog';
+import { isCustomerAuthEnabled, isStaticEnquiryEnabled, isStaticMode } from '@/lib/featureFlags';
 import './public.css';
+
+const EnquiryLoginDialog = lazy(() => import('./EnquiryLoginDialog'));
 
 type FormInput = z.input<typeof enquirySchema>;
 type Form = z.output<typeof enquirySchema>;
@@ -46,6 +49,9 @@ function clearDraft() {
 export default function Contact() {
   const { catalog } = useCatalog();
   const { user, status: sessionStatus, refresh } = useSession();
+  const staticMode = isStaticMode();
+  const authEnabled = isCustomerAuthEnabled();
+  const staticEnquiry = staticMode || isStaticEnquiryEnabled();
   usePage('Tourist Visa Assistance', false, catalog.site.contactDescription);
   const [params] = useSearchParams();
   const initialCountry = catalog.countries.find(country => country.slug === params.get('country'));
@@ -55,6 +61,7 @@ export default function Contact() {
   const [reference, setReference] = useState('');
   const [copied, setCopied] = useState(false);
   const [loginOpen, setLoginOpen] = useState(() => {
+    if (staticMode || !authEnabled) return false;
     try { return sessionStorage.getItem(loginPendingKey) === 'true'; } catch { return false; }
   });
   const submissionLock = useRef(false);
@@ -73,13 +80,21 @@ export default function Contact() {
       if (!getFieldState('visaCategory').isDirty) setValue('visaCategory', 'tourist');
     }
   }, [presetCountry, getFieldState, setValue]);
-  useEffect(() => { if (sessionStatus === 'idle') void refresh(); }, [sessionStatus, refresh]);
+  useEffect(() => { if (!staticMode && authEnabled && sessionStatus === 'idle') void refresh(); }, [sessionStatus, refresh, staticMode, authEnabled]);
   useEffect(() => {
+    if (staticMode || !authEnabled) return;
     if (sessionStatus !== 'ready' || !user || !loginOpen) return;
     setLoginOpen(false);
     try { sessionStorage.removeItem(loginPendingKey); } catch { setFormMessage('Your enquiry remains on this page, but could not be saved for a page refresh.'); }
     setFormMessage("You're logged in. Your enquiry details are ready for submission.");
-  }, [sessionStatus, user, loginOpen]);
+  }, [sessionStatus, user, loginOpen, staticMode, authEnabled]);
+  // Ensure login dialog and pending auth flags never activate in static mode
+  useEffect(() => {
+    if (staticMode || !authEnabled) {
+      if (loginOpen) setLoginOpen(false);
+      try { sessionStorage.removeItem(loginPendingKey); } catch {}
+    }
+  }, [staticMode, authEnabled, loginOpen]);
   useEffect(() => {
     if (reference || !draftEnabled.current) return;
     try {
@@ -89,11 +104,67 @@ export default function Contact() {
   }, [watchedForm, reference]);
   const destination = catalog.countries.find(country => country.slug === selected);
   const selectedVisa = destination?.visas.find(item => item.key === 'tourist');
-  const whatsapp = whatsappLink(catalog.channels?.whatsapp, `Hello ${BRAND}, I would like a tourist visa consultation${destination ? ` about travelling to ${destination.name}` : ''}.`);
+  const whatsapp = buildWhatsAppUrl(
+    `Hello ${BRAND}, I would like a tourist visa consultation${destination ? ` about travelling to ${destination.name}` : ''}.`,
+  );
+  const contactEmail = staticMode ? BUSINESS_CONTACT.email : catalog.channels?.email;
+  const contactPhone = staticMode ? BUSINESS_CONTACT.phone : catalog.channels?.phone;
+  const contactAddress = staticMode ? BUSINESS_CONTACT.officeAddress : catalog.channels?.address;
+  const contactHours = staticMode ? BUSINESS_CONTACT.businessHours : catalog.channels?.businessHours;
+  const socialLinks = staticMode ? [] : (catalog.channels?.socialLinks ?? []);
+  const hasContactDetails = Boolean(contactEmail || contactPhone || contactAddress || contactHours || socialLinks.length);
   const countryField = register('destinationCountry');
 
   async function submit(form: Form) {
     if (submissionLock.current || isSubmitting) return;
+
+    // Static mode executes before any authentication check or API call
+    if (staticEnquiry) {
+      submissionLock.current = true;
+      setError('');
+      setFormMessage('');
+
+      const destinationName = destination?.name || (form.destinationCountry === 'not-sure' ? 'Other / not sure' : form.destinationCountry);
+      const messageLines = [
+        `Hello ${BRAND},`,
+        '',
+        'I would like to enquire about a tourist visa.',
+        '',
+        `Name: ${form.fullName}`,
+        `Email: ${form.email}`,
+        `Phone: ${form.phone}`,
+        `Nationality: ${form.nationality}`,
+        `Current Country: ${form.currentCountry}`,
+        `Destination: ${destinationName}`,
+        `Travellers: ${form.travellerCount}`,
+        `Purpose: ${form.travelPurpose}`,
+        ...(form.travelDate ? [`Expected Travel Date: ${form.travelDate}`] : []),
+        `Message: ${form.message?.trim() || 'No additional message.'}`,
+        '',
+        'Please contact me regarding the next steps.',
+        '',
+        'Thank you.',
+      ];
+
+      const waConfig = getWhatsAppConfig();
+      const waLink = buildWhatsAppUrl(messageLines.join('\n'));
+
+      if (!waConfig.valid || !waLink) {
+        setError(waConfig.reason || 'WhatsApp configuration is invalid. Please provide a complete WhatsApp number.');
+        submissionLock.current = false;
+        return;
+      }
+
+      window.open(waLink, '_blank', 'noopener,noreferrer');
+      const cleared = clearDraft();
+      setFormMessage(cleared
+        ? 'Your enquiry is ready. Please press Send in WhatsApp to share it with our team.'
+        : 'WhatsApp has been opened. Your enquiry details could not be cleared from this browser.');
+      submissionLock.current = false;
+      return;
+    }
+
+    // Full-stack mode: authenticated backend submission
     if (sessionStatus !== 'ready') {
       setError('We could not verify your secure session. Please retry the connection before sending your enquiry.');
       return;
@@ -147,19 +218,22 @@ export default function Contact() {
 
   return <><PageHeading label="Start your journey" title={<>Get Tourist Visa <em>Assistance.</em></>} description="Tell us about your travel plans. We will use these details to discuss tourist visa guidance for your journey."/>
     <section className="section section-tight"><div className="shell contact-layout">
-      <div className="contact-side section-title"><p className="kicker">Contact us</p><h2 className="heading">Let's talk <em>next steps.</em></h2><p className="section-lead">A first consultation begins with your destination and tourist travel plans. You do not need to provide identity documents.</p><Disclaimer/>
-        {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className="button button-outline"><MessageCircle/> Contact on WhatsApp</a>}
-        <div className="stack small muted mt-4">
-          {catalog.channels?.email && <p>Email: <a className="gold" href={`mailto:${catalog.channels.email}`}>{catalog.channels.email}</a></p>}
-          {catalog.channels?.phone && <p>Phone: <a className="gold" href={`tel:${catalog.channels.phone.replace(/[^\d+]/g, '')}`}>{catalog.channels.phone}</a></p>}
-          {catalog.channels?.address && <p>Office: {catalog.channels.address}</p>}
-          {catalog.channels?.businessHours && <p>Business hours: {catalog.channels.businessHours}</p>}
-          {catalog.channels?.socialLinks?.map(link => <p key={link.url}><a className="gold" href={link.url} target="_blank" rel="noreferrer">{link.label} <ArrowUpRight size={13}/></a></p>)}
+      <div className="contact-side section-title"><p className="kicker">Contact us</p><h2 className="heading">Let's Plan Your <em>Journey.</em></h2><p className="section-lead">Tell us where you want to travel and when. We will guide you through your tourist visa options and next steps without needing identity documents upfront.</p><Disclaimer/>
+        <div className="cluster">
+          {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className="button button-outline"><MessageCircle aria-hidden="true"/> WhatsApp Us</a>}
+          <Action to="/countries" variant="outline">Explore Destinations</Action>
         </div>
+        {hasContactDetails && <div className="stack small muted mt-4">
+          {contactEmail && <p>Email: <a className="gold" href={`mailto:${contactEmail}`}>{contactEmail}</a></p>}
+          {contactPhone && <p>Phone: <a className="gold" href={`tel:${contactPhone.replace(/[^\d+]/g, '')}`}>{contactPhone}</a></p>}
+          {contactAddress && <p>Office: {contactAddress}</p>}
+          {contactHours && <p>Business hours: {contactHours}</p>}
+          {socialLinks.map(link => <p key={link.url}><a className="gold" href={link.url} target="_blank" rel="noreferrer">{link.label} <ArrowUpRight size={13}/></a></p>)}
+        </div>}
       </div>
       {reference ? <div className="form-panel" role="status"><p className="kicker"><Check size={17}/> Enquiry received</p><h2 className="heading">Thank you.</h2><p>Keep this enquiry reference for any follow-up:</p><p className="results-reference">{reference}</p><div className="cluster"><button className="button button-outline" type="button" onClick={async () => { try { await navigator.clipboard.writeText(reference); setCopied(true); } catch { setCopied(false); } }}>{copied ? 'Copied' : 'Copy reference'}</button><button className="button button-plain" type="button" onClick={() => { reset({ fullName: '', email: '', phone: '', nationality: '', currentCountry: '', destinationCountry: initialCountry?.slug ?? '', visaCategory: 'tourist', travellerCount: 1, travelPurpose: '', travelDate: '', message: '', consent: false, website: '' }); draftEnabled.current = true; setReference(''); setCopied(false); }}>Send another enquiry <ArrowUpRight/></button></div></div> :
         <form className="form-panel" onSubmit={handleSubmit(submit)} onChange={() => { draftEnabled.current = true; }} noValidate aria-label="Visa consultation enquiry">
-          <div className="enquiry-form-heading"><p className="kicker">Your consultation</p><h2 className="heading">A few details <em>to begin.</em></h2><p className="small muted">Fields marked required help us prepare for your consultation.</p></div>
+          <div className="enquiry-form-heading"><p className="kicker">Your consultation</p><h2 className="heading">A few details <em>to begin.</em></h2><p className="small muted">{staticEnquiry ? 'Fill in your details and submit to continue directly on WhatsApp.' : 'Fields marked required help us prepare for your consultation.'}</p></div>
           <Feedback message={error}/>
           <div className="form-grid">
             <h3 className="enquiry-form-section">About you</h3>
@@ -179,7 +253,17 @@ export default function Contact() {
           <div className="form-trap" aria-hidden="true"><label>Website<input {...register('website')} tabIndex={-1} autoComplete="off"/></label></div>
           <label className="check-line"><input type="checkbox" {...register('consent')} {...inputProps('consent')}/><span>I agree to be contacted about this enquiry. Read the <Link to="/privacy">privacy information</Link>.</span></label>{issue('consent')}
           <Feedback message={formMessage} type="success"/>
-          <div className="enquiry-form-actions"><button ref={submitButton} className="button button-gold" type="submit" disabled={isSubmitting || sessionStatus === 'idle' || sessionStatus === 'loading'}>{isSubmitting ? 'Sending...' : sessionStatus === 'loading' || sessionStatus === 'idle' ? 'Checking secure session...' : 'Send Enquiry'} <ArrowUpRight/></button>{sessionStatus === 'error' && <button className="button button-outline" type="button" onClick={() => void refresh()}>Retry secure session</button>}<button className="button button-plain enquiry-discard" type="button" onClick={discardEnquiry}>Discard enquiry</button></div>
+          <div className="enquiry-form-actions">
+            <button ref={submitButton} className="button button-gold" type="submit" disabled={isSubmitting || (!staticMode && !staticEnquiry && (sessionStatus === 'idle' || sessionStatus === 'loading'))}>
+              {isSubmitting
+                ? 'Sending...'
+                : staticEnquiry
+                  ? <>Send Enquiry via WhatsApp <ArrowUpRight aria-hidden="true"/></>
+                  : (sessionStatus === 'loading' || sessionStatus === 'idle' ? 'Checking secure session...' : <>Send Enquiry <ArrowUpRight aria-hidden="true"/></>)}
+            </button>
+            {!staticMode && authEnabled && sessionStatus === 'error' && <button className="button button-outline" type="button" onClick={() => void refresh()}>Retry secure session</button>}
+            <button className="button button-plain enquiry-discard" type="button" onClick={discardEnquiry}>Discard enquiry</button>
+          </div>
         </form>}
-    </div></section>{loginOpen && <EnquiryLoginDialog onClose={closeLogin} onAuthenticated={authenticated}/>}</>;
+    </div></section>{!staticMode && authEnabled && loginOpen && <Suspense fallback={null}><EnquiryLoginDialog onClose={closeLogin} onAuthenticated={authenticated}/></Suspense>}</>;
 }

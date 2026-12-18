@@ -20,7 +20,7 @@ const sample = { fullName: 'Avery Test', email: 'avery@example.com', phone: '+14
 
 test('configuration, input contracts and private object signature', async () => {
   assert.throws(() => loadConfig({ ...env, JWT_SECRET: '' }), /JWT_SECRET/);
-  assert.throws(() => loadConfig({ ...env, NODE_ENV: 'production', FRONTEND_URL: 'http://localhost:5173' }), /HTTPS/);
+  assert.throws(() => loadConfig({ ...env, NODE_ENV: 'production', FRONTEND_URL: 'http://localhost:5174' }), /HTTPS/);
   assert.throws(() => loadConfig({ ...env, WHATSAPP_NUMBER: '123' }), /WHATSAPP_NUMBER/);
   assert.equal(enquiryInput.safeParse({ ...sample, consent: false }).success, false);
   assert.equal(enquiryInput.safeParse({ ...sample, passport: 'DO NOT ACCEPT' }).success, false);
