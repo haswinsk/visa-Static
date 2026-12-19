@@ -15,7 +15,9 @@ import { BRAND } from '@/lib/types';
 import { isCustomerAuthEnabled, isStaticEnquiryEnabled, isStaticMode } from '@/lib/featureFlags';
 import './public.css';
 
-const EnquiryLoginDialog = lazy(() => import('./EnquiryLoginDialog'));
+const EnquiryLoginDialog = import.meta.env.VITE_STATIC_MODE === 'true'
+  ? null
+  : lazy(() => import('./EnquiryLoginDialog'));
 
 type FormInput = z.input<typeof enquirySchema>;
 type Form = z.output<typeof enquirySchema>;
@@ -265,5 +267,5 @@ export default function Contact() {
             <button className="button button-plain enquiry-discard" type="button" onClick={discardEnquiry}>Discard enquiry</button>
           </div>
         </form>}
-    </div></section>{!staticMode && authEnabled && loginOpen && <Suspense fallback={null}><EnquiryLoginDialog onClose={closeLogin} onAuthenticated={authenticated}/></Suspense>}</>;
+    </div></section>{!staticMode && authEnabled && loginOpen && EnquiryLoginDialog && <Suspense fallback={null}><EnquiryLoginDialog onClose={closeLogin} onAuthenticated={authenticated}/></Suspense>}</>;
 }

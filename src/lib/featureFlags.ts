@@ -33,15 +33,20 @@ export interface FeatureFlags {
  * Vite exposes environment variables prefixed with VITE_ to the frontend.
  */
 export function getFeatureFlags(): FeatureFlags {
+  const staticMode = import.meta.env.VITE_STATIC_MODE === 'true';
+  const enabledUnlessFalse = (value: string | undefined, defaultValue: boolean) =>
+    value === undefined ? defaultValue : value !== 'false';
   return {
-    staticMode: import.meta.env.VITE_STATIC_MODE === 'true',
-    enableCustomerAuth: import.meta.env.VITE_ENABLE_CUSTOMER_AUTH !== 'false',
+    staticMode,
+    enableCustomerAuth: enabledUnlessFalse(import.meta.env.VITE_ENABLE_CUSTOMER_AUTH, !staticMode),
     enableGoogleAuth: import.meta.env.VITE_ENABLE_GOOGLE_AUTH === 'true',
     enableEmailOtp: import.meta.env.VITE_ENABLE_EMAIL_OTP === 'true',
-    enableCustomerDashboard: import.meta.env.VITE_ENABLE_CUSTOMER_DASHBOARD !== 'false',
-    enableAdminLogin: import.meta.env.VITE_ENABLE_ADMIN_LOGIN !== 'false',
-    enableApplicationTracking: import.meta.env.VITE_ENABLE_APPLICATION_TRACKING !== 'false',
-    enableStaticEnquiry: import.meta.env.VITE_ENABLE_STATIC_ENQUIRY === 'true',
+    enableCustomerDashboard: enabledUnlessFalse(import.meta.env.VITE_ENABLE_CUSTOMER_DASHBOARD, !staticMode),
+    enableAdminLogin: enabledUnlessFalse(import.meta.env.VITE_ENABLE_ADMIN_LOGIN, !staticMode),
+    enableApplicationTracking: enabledUnlessFalse(import.meta.env.VITE_ENABLE_APPLICATION_TRACKING, !staticMode),
+    enableStaticEnquiry: import.meta.env.VITE_ENABLE_STATIC_ENQUIRY === undefined
+      ? staticMode
+      : import.meta.env.VITE_ENABLE_STATIC_ENQUIRY === 'true',
   };
 }
 

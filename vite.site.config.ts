@@ -50,7 +50,11 @@ function seoAssets(origin: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const isStatic = (env.VITE_STATIC_MODE || process.env.VITE_STATIC_MODE) === 'true';
+  // Local .env files are gitignored and are not available on Cloudflare Pages.
+  // Default production builds to static mode; full-stack hosts can opt in with
+  // an explicit VITE_STATIC_MODE=false environment variable.
+  const staticMode = process.env.VITE_STATIC_MODE ?? env.VITE_STATIC_MODE ?? (mode === 'production' ? 'true' : 'false');
+  const isStatic = staticMode === 'true';
   const explicitSiteUrl = env.VITE_SITE_URL || process.env.VITE_SITE_URL || '';
   const fallbackFrontendUrl = env.FRONTEND_URL || process.env.FRONTEND_URL || '';
   const siteUrl = explicitSiteUrl || (mode !== 'production' || fallbackFrontendUrl.startsWith('https://') ? fallbackFrontendUrl : '');
@@ -60,6 +64,9 @@ export default defineConfig(({ mode }) => {
   const origin = site?.origin ?? '';
   const proxy = isStatic ? undefined : { '/api': { target: process.env.PMO_DEV_API || env.PMO_DEV_API || 'http://127.0.0.1:8787' } };
   return {
+    // Ensure the application sees the same resolved value used for build-time
+    // configuration, including the production default when no env file exists.
+    define: { 'import.meta.env.VITE_STATIC_MODE': JSON.stringify(staticMode) },
     plugins: [react(), tailwind(), seoAssets(origin)],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     server: { host: '0.0.0.0', port: 5174, strictPort: true, ...(proxy ? { proxy } : {}) },

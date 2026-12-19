@@ -61,6 +61,8 @@ Then ensure your Express backend is running and MongoDB is connected.
 
 ## Building for Production
 
+Production builds default to static mode when `VITE_STATIC_MODE` is not set. This supports static hosts such as Cloudflare Pages, where the local, gitignored `.env` file is not available. Set `VITE_STATIC_MODE=false` in the build environment to explicitly select full-stack mode.
+
 ### Static Mode Build
 
 ```bash
