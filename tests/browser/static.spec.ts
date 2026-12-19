@@ -19,7 +19,9 @@ test.describe('Static website mode verification', () => {
       if (new URL(req.url()).pathname.startsWith('/api')) apiRequests.push(req.url());
     });
     page.on('console', msg => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      // The managed browser sandbox blocks third-party images and reports a
+      // network error to the console. Keep those separate from app/runtime errors.
+      if (msg.type() === 'error' && !msg.text().includes('net::ERR_NETWORK_ACCESS_DENIED')) consoleErrors.push(msg.text());
     });
     page.on('pageerror', error => pageErrors.push(error.message));
 
@@ -46,7 +48,7 @@ test.describe('Static website mode verification', () => {
     await expect(page.locator('.contact-band').getByRole('link', { name: 'WhatsApp Us' })).toHaveAttribute('href', new RegExp(`^${EXPECTED_WA_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
 
     // Verify desktop, tablet, and mobile layouts have no horizontal overflow and no header overlap
-    for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [900, 900], [1024, 768], [1366, 768], [1440, 900], [1920, 1080]]) {
+    for (const [width, height] of [[320, 740], [360, 780], [390, 844], [430, 932], [768, 1024], [900, 900], [1024, 768], [1366, 768], [1440, 900], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
       const layout = await page.evaluate(() => {
         const overflow = document.documentElement.scrollWidth > window.innerWidth;

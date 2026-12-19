@@ -64,15 +64,15 @@ test('configuration, input contracts and private object signature', async () => 
   assert.match(url.searchParams.get('response-content-disposition'), /^attachment/);
 });
 
-test('production Vercel origins and cross-site session cookies are configured safely', () => {
+test('production Cloudflare Pages origin and cross-site session cookies are configured safely', () => {
   const productionConfig = loadConfig({
     ...env,
     NODE_ENV: 'production',
-    FRONTEND_URL: 'https://prime-meridian-overseas.vercel.app',
+    FRONTEND_URL: 'https://visa-static.pages.dev',
     BCRYPT_COST: '12',
   });
   const previewOrigin = 'https://prime-meridian-overseas-fuk52j1ft-skhaswin-3769s-projects.vercel.app';
-  assert.equal(isAllowedOrigin(productionConfig, 'https://prime-meridian-overseas.vercel.app'), true);
+  assert.equal(isAllowedOrigin(productionConfig, 'https://visa-static.pages.dev'), true);
   assert.equal(isAllowedOrigin(productionConfig, previewOrigin), true);
   assert.equal(isAllowedOrigin(productionConfig, 'https://prime-meridian-overseas-fuk52j1ft-attacker.vercel.app'), false);
   assert.equal(productionConfig.cookieSecure, true);

@@ -28,8 +28,7 @@ export function Hero() {
 }
 
 export function Flag({ code, name }: { code: string; name: string }) {
-  const local = ['ca','gb','au','us','fr'].includes(code);
-  return <img className="country-flag" src={local ? `/geo/flags/${code}.svg` : `https://flagcdn.com/${code}.svg`} alt={`${name} flag`} width="28" height="19" loading="lazy"/>;
+  return <img className="country-flag" src={`/geo/flags/${code}.svg`} alt={`${name} flag`} width="28" height="19" loading="lazy" onError={event => { event.currentTarget.hidden = true; }}/>
 }
 
 export function CountryTiles({ countries }: { countries: Country[] }) {
@@ -153,7 +152,8 @@ export function FAQ() {
 export function ContactBand() {
   const { catalog } = useCatalog();
   const staticMode = isStaticMode();
-  const wa = buildWhatsAppUrl(`Hello ${BRAND}, I would like to discuss a tourist visa consultation.`);
+  const whatsappNumber = staticMode ? BUSINESS_CONTACT.whatsappNumber : catalog.channels?.whatsapp ?? '';
+  const wa = buildWhatsAppUrl(`Hello ${BRAND}, I would like to discuss a tourist visa consultation.`, whatsappNumber);
   const contactEmail = staticMode ? BUSINESS_CONTACT.email : catalog.channels?.email;
   const contactPhone = staticMode ? BUSINESS_CONTACT.phone : catalog.channels?.phone;
   return <section className="section contact-band" aria-labelledby="contact-title"><div className="shell centered section-title">

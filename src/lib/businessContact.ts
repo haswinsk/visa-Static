@@ -90,15 +90,15 @@ export function validateWhatsAppNumber(rawNumber: string | undefined): WhatsAppV
 /**
  * Resolve and validate the single business WhatsApp number used by every link.
  */
-export function getWhatsAppConfig(): WhatsAppValidationResult {
-  return validateWhatsAppNumber(BUSINESS_CONTACT.whatsappNumber);
+export function getWhatsAppConfig(rawNumber: string = BUSINESS_CONTACT.whatsappNumber): WhatsAppValidationResult {
+  return validateWhatsAppNumber(rawNumber);
 }
 
 /**
  * Build a safe wa.me link with encodeURIComponent() if and only if the number is valid.
  */
-export function buildWhatsAppUrl(message: string): string | undefined {
-  const config = getWhatsAppConfig();
+export function buildWhatsAppUrl(message: string, rawNumber: string = BUSINESS_CONTACT.whatsappNumber): string | undefined {
+  const config = getWhatsAppConfig(rawNumber);
   if (!config.valid) return undefined;
   return `https://wa.me/${config.digits}?text=${encodeURIComponent(message)}`;
 }

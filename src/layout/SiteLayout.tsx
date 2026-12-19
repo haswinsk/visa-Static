@@ -47,7 +47,8 @@ export default function SiteLayout({ replayIntro }: { replayIntro: () => void })
   const trackingEnabled = isApplicationTrackingEnabled();
   const dashboardEnabled = isCustomerDashboardEnabled();
 
-  const wa = buildWhatsAppUrl(`Hello ${BRAND}, I would like to discuss a tourist visa consultation.`);
+  const whatsappNumber = staticMode ? BUSINESS_CONTACT.whatsappNumber : catalog.channels?.whatsapp ?? '';
+  const wa = buildWhatsAppUrl(`Hello ${BRAND}, I would like to discuss a tourist visa consultation.`, whatsappNumber);
   const contactEmail = staticMode ? BUSINESS_CONTACT.email : catalog.channels?.email;
   const accountPath = user?.role === 'admin' ? '/admin' : '/portal';
   useEffect(() => { setOpen(false); }, [pathname]);

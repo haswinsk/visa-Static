@@ -54,6 +54,7 @@ export default function Contact() {
   const staticMode = isStaticMode();
   const authEnabled = isCustomerAuthEnabled();
   const staticEnquiry = staticMode || isStaticEnquiryEnabled();
+  const whatsappNumber = staticMode ? BUSINESS_CONTACT.whatsappNumber : catalog.channels?.whatsapp ?? '';
   usePage('Tourist Visa Assistance', false, catalog.site.contactDescription);
   const [params] = useSearchParams();
   const initialCountry = catalog.countries.find(country => country.slug === params.get('country'));
@@ -108,6 +109,7 @@ export default function Contact() {
   const selectedVisa = destination?.visas.find(item => item.key === 'tourist');
   const whatsapp = buildWhatsAppUrl(
     `Hello ${BRAND}, I would like a tourist visa consultation${destination ? ` about travelling to ${destination.name}` : ''}.`,
+    whatsappNumber,
   );
   const contactEmail = staticMode ? BUSINESS_CONTACT.email : catalog.channels?.email;
   const contactPhone = staticMode ? BUSINESS_CONTACT.phone : catalog.channels?.phone;
@@ -148,8 +150,8 @@ export default function Contact() {
         'Thank you.',
       ];
 
-      const waConfig = getWhatsAppConfig();
-      const waLink = buildWhatsAppUrl(messageLines.join('\n'));
+      const waConfig = getWhatsAppConfig(whatsappNumber);
+      const waLink = buildWhatsAppUrl(messageLines.join('\n'), whatsappNumber);
 
       if (!waConfig.valid || !waLink) {
         setError(waConfig.reason || 'WhatsApp configuration is invalid. Please provide a complete WhatsApp number.');

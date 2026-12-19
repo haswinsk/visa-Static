@@ -19,7 +19,7 @@ const REGION_FILTERS = ['Asia', 'Europe', 'Middle East', 'North America', 'Ocean
 function DestinationPhoto({ country }: { country: Country }) {
   const [unavailable, setUnavailable] = useState(false);
   const source = unavailable || !country.image ? FALLBACK_IMAGE : country.image;
-  const alt = unavailable ? 'Destination photograph unavailable' : country.imageAlt || `${country.name} destination`;
+  const alt = unavailable ? `${country.name} destination photograph unavailable` : country.imageAlt || `${country.name} destination`;
 
   return <img
     src={source}

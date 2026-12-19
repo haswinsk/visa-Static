@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { z } from 'zod';
 
 const https = value => { try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
-const productionFrontendOrigin = 'https://prime-meridian-overseas.vercel.app';
+const productionFrontendOrigin = 'https://visa-static.pages.dev';
 const vercelPreviewHost = /^prime-meridian-overseas-[a-z0-9-]+-skhaswin-3769s-projects\.vercel\.app$/i;
 
 export function isAllowedOrigin(config, origin) {

@@ -39,11 +39,32 @@ Customer uploads only work for an explicit application document request. They ar
 
 ## Deploy
 
+### Static launch on Cloudflare Pages
+
+1. Connect this repository to Cloudflare Pages from the repository root. Use production branch `main`, build command `npm run build`, and output directory `dist`. This is a Pages project; do not use `wrangler deploy` as a Worker deployment command.
+2. Production builds default to static mode if `VITE_STATIC_MODE` is unset. Set these explicitly in the Cloudflare Pages production build environment to keep the launch configuration visible:
+
+   ```env
+   VITE_STATIC_MODE=true
+   VITE_ENABLE_CUSTOMER_AUTH=false
+   VITE_ENABLE_GOOGLE_AUTH=false
+   VITE_ENABLE_EMAIL_OTP=false
+   VITE_ENABLE_CUSTOMER_DASHBOARD=false
+   VITE_ENABLE_ADMIN_LOGIN=false
+   VITE_ENABLE_APPLICATION_TRACKING=false
+   VITE_ENABLE_STATIC_ENQUIRY=true
+   ```
+
+   No MongoDB URI, JWT, SMTP credential, or backend secret belongs in a Vite variable. Static mode uses the bundled catalog and sends guest enquiries to WhatsApp; the customer must press Send in WhatsApp.
+3. Set `VITE_SITE_URL` only to the canonical HTTPS domain after DNS and TLS have been verified. The Pages preview URL is not assumed to be the canonical domain. The build omits an absolute sitemap when no verified site URL is supplied.
+4. `public/_redirects` provides the React SPA fallback and `public/_headers` adds Pages response headers. After deployment, inspect the Pages build log, `dist`, headers, nested route refresh, images and media on the live hostname. Confirm `/sitemap.xml` only after the canonical URL is configured.
+
+### Full-stack reactivation
+
 1. Create MongoDB Atlas and configure credentials and network access for Render. Set the URI on the Render service, then run `npm run seed` and the staff-provisioning CLI against the intended production database from a trusted environment. Rerun the seed after catalog changes to add destinations, synchronize featured flags and archive removed destinations; existing country details and editorial edits are preserved. Confirm `/api/health` returns `200`.
-2. Deploy the API from `render.yaml` (or use `npm ci --omit=dev` and `npm run server`). Set `FRONTEND_URL` to `https://prime-meridian-overseas.vercel.app`; add any additional exact HTTPS origins to `CORS_ORIGINS` as a comma-separated list. The API also allows this team's project-scoped Vercel preview URLs, not arbitrary `vercel.app` domains. Production uses `SameSite=None; Secure` cookies for direct Vercel-to-Render requests. Configure provider secrets in Render. Review `TRUST_PROXY_HOPS` for the actual proxy chain; keep it unset or `0` without a trusted ingress proxy.
-3. Deploy the frontend from repo root with `vercel.json`. For direct API access, set the Vercel build variable `VITE_API_URL=https://prime-meridian-overseas.onrender.com/api`; for a custom API domain, use its HTTPS origin followed by `/api`. Set `VITE_SITE_URL=https://prime-meridian-overseas.vercel.app` (or your canonical domain) at build time. `VITE_SITE_URL` is the canonical public origin used to generate absolute sitemap URLs and the sitemap declaration in `robots.txt`; without it, the build does not publish an invalid placeholder sitemap. Rebuild after changing Vercel environment variables or published countries so the client and sitemap stay current.
-4. Vercel and Render's default hostnames are cross-site. Some browsers block third-party cookies, which can prevent sign-in even when CORS is correct. For reliable cookie authentication, prefer same-site custom domains, such as `www.example.com` and `api.example.com`, or proxy `/api` through Vercel. For a Vercel proxy, set `VITE_API_URL=/api` and add this external rewrite before the SPA rewrite: `{"source":"/api/:path*","destination":"https://prime-meridian-overseas.onrender.com/api/:path*"}`. Set `COOKIE_SAME_SITE=lax` when using same-site custom domains or the Vercel proxy; use `none` only for direct cross-site requests. Confirm the proxy passes `Set-Cookie`, no-store headers, and your supported upload size.
-5. Verify sign-in, logout, password reset delivery, tracking authorization, enquiry notifications, a private upload and expiring download, admin publication, mobile fallback, and the deployed intro once assets are provided. Set alerting, backups, and production rate-limit storage before scaling to multiple API instances; the default limiter is per instance.
+2. Deploy the API from `render.yaml` (or use `npm ci --omit=dev` and `npm run server`). Set `FRONTEND_URL` to the exact HTTPS Cloudflare Pages origin or verified custom frontend domain; add other required exact HTTPS origins to `CORS_ORIGINS`. Configure provider secrets in Render. Review `TRUST_PROXY_HOPS` for the actual proxy chain; keep it unset or `0` without a trusted ingress proxy.
+3. To enable the React authentication and API flows on Pages, set `VITE_STATIC_MODE=false`, enable the required customer/admin/tracking flags, and set `VITE_API_URL=https://prime-meridian-overseas.onrender.com/api` (or the verified API origin). Set `VITE_SITE_URL` to the verified canonical HTTPS origin. Rebuild after changing Pages variables or published countries.
+4. Cross-site Pages and Render hostnames may encounter third-party cookie restrictions. Prefer verified same-site custom domains for cookie authentication. Use `COOKIE_SAME_SITE=lax` for same-site domains or `none` only for direct cross-site requests over HTTPS. Confirm sign-in, logout, password reset delivery, tracking authorization, enquiry notifications, private upload, expiring download, admin publication and the deployed intro. Set alerting, backups, and production rate-limit storage before scaling to multiple API instances; the default limiter is per instance.
 
 ## Data retention and security
 
@@ -68,4 +89,6 @@ Mongo-backed tests use a randomly named disposable test database; do not point t
 
 - Homepage hero: custom-generated artwork for this project; never used as an introduction reference frame.
 - Destination photographs: [Canada](https://www.pexels.com/photo/rock-mountain-under-blue-sky-1450572/), [United Kingdom](https://www.pexels.com/photo/big-ben-at-dusk-15156245/), [Australia](https://www.pexels.com/photo/sydney-opera-house-with-ferry-in-sydney-harbour-36983171/), [United Arab Emirates](https://www.pexels.com/photo/sunset-over-burj-khalifa-dubai-skyline-38866155/), [France](https://www.pexels.com/photo/eiffel-tower-with-sculptures-in-paris-36841144/), [United States](https://www.pexels.com/photo/high-rise-buildings-466685/) from Pexels.
+- Additional destination photographs: existing Unsplash images are mirrored as local WebP files for static hosting; the visual sources are unchanged.
+- Country flags: SVG files are served locally from `public/geo/flags/` rather than requested from FlagCDN at runtime.
 - Globe boundaries: Natural Earth via World Atlas, converted to GeoJSON for spatial interaction at runtime. Textures: Earth assets from the Three.js examples; flags from FlagCDN. Cormorant Garamond and Manrope are self-hosted Google Fonts distributed under the SIL Open Font License.

@@ -163,6 +163,7 @@
   .travel-book-controls>button{font-size:8px}
   .travel-book-disclaimer{max-width:440px;margin-top:13px}
 }
+@media(max-width:430px){.travel-book-scene.is-open .travel-book-information{padding:19px 20px}}
 @media(prefers-reduced-motion:reduce){
   .travel-region-filters button,.travel-book-cover,.travel-book-cover *,.travel-book-spread,.travel-book-page,.travel-book-photograph>img,.travel-page-turn-leaf,.travel-country-row{animation:none!important;transition:none!important}
   .travel-page-turn-leaf{display:none!important}
