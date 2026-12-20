@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const isStaticTestRun = process.env.VITE_STATIC_MODE !== 'false';
 const EXPECTED_WA_PREFIX = 'https://wa.me/919280002977?text=';
@@ -192,5 +193,27 @@ test.describe('Static website mode verification', () => {
     expect(decodedMessage).toContain('Purpose: Holiday or family visit');
     expect(decodedMessage).toContain('Message: Planning a two-week tourist visit.');
     expect(apiRequests).toEqual([]);
+  });
+
+  test('Cloudflare Pages content policy permits the production app and hero video', async ({ page }) => {
+    const headersFile = readFileSync(new URL('../../public/_headers', import.meta.url), 'utf8');
+    const contentSecurityPolicy = headersFile.match(/Content-Security-Policy:\s*(.+)/)?.[1];
+    expect(contentSecurityPolicy).toBeTruthy();
+    const violations: string[] = [];
+    page.on('console', message => {
+      if (message.type() === 'error' && message.text().includes('Content Security Policy')) violations.push(message.text());
+    });
+    await page.route('**/*', async route => {
+      if (route.request().resourceType() !== 'document') return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': contentSecurityPolicy! } });
+    });
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Your Journey Begins Here.' })).toBeVisible();
+    const video = page.locator('.hero video');
+    await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState), { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).currentTime), { timeout: 5000 }).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
   });
 });

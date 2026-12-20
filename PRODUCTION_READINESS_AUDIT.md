@@ -1,6 +1,6 @@
 # PRIME MERIDIAN OVERSEAS — Initial Production Readiness Audit
 
-Audit date: 2026-12-19
+Audit started: 2026-12-19; follow-up: 2026-12-20
 Scope: repository and local build configuration for the Cloudflare Pages static frontend, with the Express/MongoDB application retained for later full-stack use.
 
 This report records the initial inspection before implementation changes. Items marked pending require a build, browser, provider, or owner-side check and are not treated as verified.
@@ -29,7 +29,7 @@ This report records the initial inspection before implementation changes. Items 
 - **Cinematic introduction assets are absent.** `public/intro/manifest.json` contains no frames, so the optional intro cannot play and reports that it is unavailable. The hero video and the rest of the site are separate; intro media were already documented as assets that still need to be supplied and reviewed.
 - **Cloudflare-specific security headers were absent.** A Pages `_headers` file now defines CSP, clickjacking, content-type, referrer and permissions policies plus immutable caching for hashed assets. This policy needs a live Pages response check after deployment.
 - **Absolute sitemap generation depends on deployment configuration.** The robots file omits a sitemap line when no site origin is configured. Dynamic page metadata uses the current request origin, while the initial HTML contains generic metadata.
-- **The page uses a 20.9 MiB hero MP4.** Its byte size is below Cloudflare Pages' documented 25 MiB individual-file limit. The MP4 has H.264 `avc1`/`avcC` markers and its `moov` atom precedes `mdat` (fast-start). Playback still needs browser verification.
+- **The page uses a 20.9 MiB hero MP4.** Source and generated copies are both 21,900,792 bytes (20.8862 MiB) and have identical SHA-256 hashes. The MP4 has H.264 `avc1`/`avcC` markers and its `moov` atom precedes `mdat` (fast-start). Chromium production-preview playback was verified.
 
 ### Low
 
@@ -59,13 +59,30 @@ This report records the initial inspection before implementation changes. Items 
 - `npm run typecheck` passed. `npm test` passed 4 tests, failed 0, and skipped the MongoDB-backed workflow because no test database was configured.
 - `git diff --check` passed. The current branch is `main`, and at inspection it was based on `origin/main` commit `f58aea5`; this audit's changes had not yet been committed.
 - A final `npm audit --omit=dev` refresh could not reach the npm advisory endpoint in the managed environment. The earlier dependency patch install reported zero vulnerabilities after Vite was updated.
-- The managed browser network blocks third-party hosts; localizing the photos and flags removed those image requests from the static site. Browser teardown remains slow and was stopped after all reported test cases completed.
+- The managed browser network blocks third-party hosts; localizing the photos and flags removed those image requests from the static site. Targeted Playwright runs now use the already-running production preview and exit cleanly.
+
+## Follow-up verification (2026-12-20)
+
+- Local `.env` sets `VITE_STATIC_MODE=true`, customer auth/dashboard/admin/tracking false, and static enquiry true. `.env.example` is a full-stack development example (`VITE_STATIC_MODE=false`, auth/dashboard/admin/tracking true). No `.env.local` or `.env.production` file is present. Secret values were not copied here.
+- Before the production default was added, an unset Cloudflare `VITE_STATIC_MODE` could resolve to `false`, while the ignored local `.env` selected static mode. The central explanation for the former localhost/production mismatch is that the two builds did not receive the same build-time flag. The new Vite config defaults production builds to static mode when the variable is absent; an explicit Cloudflare value of `false` can still override that. Dashboard values cannot be read from this workspace.
+- A clean build with all static flags explicitly set passed. Runtime preview tests verified WhatsApp and consultation navigation in desktop/mobile/footer, hidden auth/tracking/admin routes, no `/api` requests, and direct guest WhatsApp submission with no login dialog.
+- The travel-book test passed at 360, 390 and 430px portrait widths and 780, 844 and 932px landscape widths. It verified no horizontal overflow or clipped information. A touch-enabled Playwright test verified a tap turns the destination page. The test also found a 768px cover width above the existing 310px tablet target; tablet cover width is now capped, and the desktop breakpoint is unchanged.
+- The production-preview hero test observed loaded video metadata, advancing playback time, and no media error. Source and `dist` video hashes match.
+- The CSP from `public/_headers` was applied to the production preview response in Playwright; the static app and hero video loaded with no CSP violation. The `_headers` block follows Cloudflare Pages syntax. Live response headers remain unverified.
+- The sitemap generator was built with a temporary reserved test origin and emitted valid absolute URLs plus the matching `robots.txt` Sitemap line. The final build leaves `VITE_SITE_URL` blank, so it intentionally contains `robots.txt` without a Sitemap line and no `sitemap.xml`; do not set the production origin until HTTPS/DNS ownership is verified.
+- Cloudflare Pages preview access was refused from this environment, and no Cloudflare account/dashboard connector is available. Exact project settings, environment values and the new live deployment therefore remain unverified. Do not treat the GitHub push as deployment proof.
+
+## Exact Cloudflare Pages dashboard actions
+
+1. In **Workers & Pages**, open the Pages project and go to **Settings → Builds & deployments**. Set the production branch to `main`, build command to `npm run build`, and build output directory to `dist`. Leave the root-directory field blank so the linked repository root is used; the Vite config and `package.json` are at that root.
+2. Go to **Settings → Variables and Secrets**. Add these as build-time variables for both **Production** and **Preview**: `VITE_STATIC_MODE=true`, `VITE_ENABLE_CUSTOMER_AUTH=false`, `VITE_ENABLE_GOOGLE_AUTH=false`, `VITE_ENABLE_EMAIL_OTP=false`, `VITE_ENABLE_CUSTOMER_DASHBOARD=false`, `VITE_ENABLE_ADMIN_LOGIN=false`, `VITE_ENABLE_APPLICATION_TRACKING=false`, and `VITE_ENABLE_STATIC_ENQUIRY=true`.
+3. Leave `VITE_SITE_URL` unset until the chosen canonical HTTPS origin has been verified. This means the build emits `robots.txt` without a sitemap declaration and does not emit `sitemap.xml`.
+4. After saving settings, allow the Git-connected `main` push to build. In **Deployments**, confirm the production deployment uses the latest `main` commit and completed successfully. Then open that deployment and verify navigation, guest WhatsApp enquiry, nested-route refresh, the hero video, and response headers. No Wrangler Worker deploy or DNS change is part of these steps.
 
 ## Pending verification before production readiness
 
-- A responsive travel-book browser case timed out after the small-screen padding adjustment; rerun it in an unrestricted browser environment.
-- Browser playback of the hero MP4 and live Pages response headers/assets remain unverified in this environment.
-- Recheck dependency advisories when the npm registry is reachable.
+- Recheck dependency advisories when the npm registry is reachable; both audit attempts failed while connecting to `registry.npmjs.org`.
+- Live Pages deployment, response headers/assets, and dashboard build settings remain unverified because the preview host is unreachable from this environment and there is no dashboard connection.
 - The repository has no configured production canonical domain. Set `VITE_SITE_URL` only after domain and TLS are verified.
 - Cloudflare Pages project settings and the live preview at `https://visa-static.pages.dev`; this requires provider/network access and cannot be inferred from source. This audit does not claim the deployed site is fixed.
 - Production canonical domain, verified contact details, and intro media confirmation.

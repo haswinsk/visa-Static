@@ -185,7 +185,7 @@ test('Explore Countries opens a responsive interactive travel journal', async ({
   await expect(book).toHaveAttribute('data-motion', 'idle');
   await expect(page.locator('.travel-book-cover')).toBeVisible();
 
-  for (const [width, columns] of [[320, 1], [390, 1], [768, 1], [1024, 1], [1106, 2], [1440, 2]]) {
+  for (const [width, columns] of [[320, 1], [360, 1], [390, 1], [430, 1], [768, 1], [1024, 1], [1106, 2], [1440, 2]]) {
     await page.setViewportSize({ width, height: 900 });
     const layout = page.locator('.travel-book-layout');
     expect(await layout.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns);
@@ -194,6 +194,7 @@ test('Explore Countries opens a responsive interactive travel journal', async ({
       await expect.poll(() => page.locator('.travel-book-cover').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBe(340);
     } else if (width === 768 || width === 1024) {
       await expect.poll(() => page.locator('.travel-book-cover').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBeGreaterThanOrEqual(285);
+      await expect.poll(() => page.locator('.travel-book-cover').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBeLessThanOrEqual(310);
     } else if (width === 390) {
       await expect.poll(() => page.locator('.travel-book-cover').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBeGreaterThanOrEqual(220);
       await expect.poll(() => page.locator('.travel-book-cover').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBeLessThanOrEqual(250);
@@ -226,28 +227,62 @@ test('Explore Countries opens a responsive interactive travel journal', async ({
     const information = document.querySelector('.travel-book-information');
     return !!photo && !!information && photo.getBoundingClientRect().top < information.getBoundingClientRect().top;
   })).toBe(true);
-  const mobileLayout = await page.evaluate(() => {
-    const selector = document.querySelector('.travel-book-selector')!.getBoundingClientRect();
-    const stage = document.querySelector('.travel-book-stage')!.getBoundingClientRect();
-    const photo = document.querySelector('.travel-book-photograph')!.getBoundingClientRect();
-    const informationElement = document.querySelector('.travel-book-information')!;
-    const information = informationElement.getBoundingClientRect();
-    return {
-      selectorBeforeStage: selector.top < stage.top,
-      photoBeforeInformation: photo.top < information.top,
-      informationFits: informationElement.scrollHeight <= informationElement.clientHeight,
-      noHorizontalOverflow: document.documentElement.scrollWidth <= window.innerWidth,
-    };
+
+  for (const [width, height] of [[360, 780], [390, 844], [430, 932], [780, 360], [844, 390], [932, 430]]) {
+    await page.setViewportSize({ width, height });
+    const openLayout = await page.evaluate(() => {
+      const selector = document.querySelector('.travel-book-selector')!.getBoundingClientRect();
+      const stage = document.querySelector('.travel-book-stage')!.getBoundingClientRect();
+      const photo = document.querySelector('.travel-book-photograph')!.getBoundingClientRect();
+      const informationElement = document.querySelector('.travel-book-information')!;
+      const information = informationElement.getBoundingClientRect();
+      return {
+        selectorBeforeStage: selector.top < stage.top,
+        photoBeforeInformation: photo.top < information.top,
+        informationClipped: informationElement.scrollHeight > informationElement.clientHeight && getComputedStyle(informationElement).overflowY !== 'visible',
+        noHorizontalOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    expect(openLayout.selectorBeforeStage, `Selector order at ${width}x${height}`).toBe(true);
+    if (width <= 430) expect(openLayout.photoBeforeInformation, `Photo order at ${width}x${height}`).toBe(true);
+    expect(openLayout.informationClipped, `Clipped travel information at ${width}x${height}`).toBe(false);
+    expect(openLayout.noHorizontalOverflow, `Horizontal overflow at ${width}x${height}`).toBe(true);
+  }
+});
+
+test.describe('travel journal touch viewport', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('supports touch opening and page turns', async ({ page }) => {
+    await page.goto('/countries');
+    await expect(page.getByRole('heading', { name: 'Where will your journey take you?' })).toBeVisible();
+    const openButton = page.getByRole('button', { name: 'Open travel journal' });
+    await openButton.scrollIntoViewIfNeeded();
+    const coverButton = await openButton.boundingBox();
+    if (!coverButton) throw new Error('Travel journal cover button is not rendered.');
+    await page.touchscreen.tap(coverButton.x + coverButton.width / 2, coverButton.y + coverButton.height / 2);
+    await expect(page.locator('.travel-book')).toHaveAttribute('data-state', 'open', { timeout: 8000 });
+    await expect(page.locator('.travel-book')).toHaveAttribute('data-motion', 'idle', { timeout: 8000 });
+
+    const nextRow = page.locator('.travel-country-row').filter({ hasText: 'Vietnam' });
+    await nextRow.scrollIntoViewIfNeeded();
+    const row = await nextRow.boundingBox();
+    if (!row) throw new Error('Vietnam destination row is not rendered.');
+    await page.touchscreen.tap(row.x + row.width / 2, row.y + row.height / 2);
+    await expect(page.locator('.travel-book')).toHaveAttribute('data-motion', 'turning', { timeout: 8000 });
+    await expect(page.locator('.travel-book-information h2')).toHaveText('Vietnam');
+    await expect(page.locator('.travel-book')).toHaveAttribute('data-motion', 'idle', { timeout: 8000 });
   });
-  expect(mobileLayout.selectorBeforeStage).toBe(true);
-  expect(mobileLayout.photoBeforeInformation).toBe(true);
-  expect(mobileLayout.informationFits).toBe(true);
-  expect(mobileLayout.noHorizontalOverflow).toBe(true);
 });
 
 test('homepage hero stays responsive at target viewport widths', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Your Journey Begins Here.' })).toBeVisible();
+  const video = page.locator('.hero video');
+  await expect(video).toHaveAttribute('src', '/videos/home-hero.mp4');
+  await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState), { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).currentTime), { timeout: 5000 }).toBeGreaterThan(0);
+  expect(await video.evaluate(element => (element as HTMLVideoElement).error?.code ?? null)).toBeNull();
   for (const [width, height] of [[320,740],[375,812],[390,844],[430,932],[768,1024],[1024,768],[1366,768],[1440,900],[1920,1080]]) {
     await page.setViewportSize({ width, height });
     await expect.poll(
